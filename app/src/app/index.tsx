@@ -2,7 +2,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, type ViewInstance } from "react-native";
 // Défilement qui s'accorde avec les gestes natifs : un menu détaché n'est jamais repris par la page.
 import { ScrollView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,6 +28,7 @@ import {
 } from "../modules/planning";
 import type { MealType } from "../modules/recipes";
 import { errorText } from "../lib/errors";
+import { useKeyboardOverlap } from "../lib/keyboard";
 
 const MEALS: MealType[] = ["dejeuner", "diner"];
 const DEFAULT_TIME = 60;
@@ -63,6 +64,8 @@ export default function Accueil() {
   const household = useHousehold();
   const [ask, confirmSheet] = useConfirm();
   const c = useColors();
+  const box = useRef<ViewInstance>(null);
+  const keyboard = useKeyboardOverlap(box);
   const insets = useSafeAreaInsets();
   const { timers } = useTimers();
   const today = toIsoDate(new Date());
@@ -260,7 +263,9 @@ export default function Accueil() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <View style={{ height: insets.top, backgroundColor: c.statusBar }} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 12 }} scrollEnabled={!dragging}>
+      {/* Clavier ouvert (recherche par ingrédient) : l'écran se décale au-dessus du clavier, la barre du bas se cache. */}
+      <View ref={box} style={{ flex: 1, paddingBottom: keyboard }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 12 }} scrollEnabled={!dragging} keyboardShouldPersistTaps="handled">
         <LinearGradient colors={["#FEF8EE", c.background]} style={styles.header}>
           <View style={styles.logo}><Logo height={66} /></View>
           <Pressable onPress={notifications} accessibilityRole="button" accessibilityLabel="Notifications" hitSlop={4}
@@ -325,14 +330,15 @@ export default function Accueil() {
       </ScrollView>
 
       {/* Bouton des propositions : seulement s'il y a des repas à prévoir affichés. */}
-      {loaded && !compact && (
+      {loaded && !compact && !keyboard && (
         <View style={styles.cta}>
           <Button icon="wand" title={requests.length ? `Proposer les menus (${requests.length} repas)` : "Cochez les repas"}
             onPress={propose} busy={busy === "plan"} disabled={!requests.length} />
         </View>
       )}
       <TimersBar />
-      <BottomNav active="accueil" />
+      {!keyboard && <BottomNav active="accueil" />}
+      </View>
       {confirmSheet}
       <ReminderSheet visible={reminders} onClose={() => setReminders(false)} today={today} menus={menus} toBuy={toBuy.length}
         onOpenRecipe={(id) => router.push(`/recette/${id}`)} onOpenShopping={() => router.navigate("/courses")} />

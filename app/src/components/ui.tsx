@@ -2,13 +2,14 @@
 
 import { LinearGradient } from "expo-linear-gradient";
 import { Stack, usePathname, useRouter } from "expo-router";
-import type { ReactNode, RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type StyleProp, type TextInputProps,
+  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type StyleProp, type ViewInstance, type TextInputProps,
   type TextStyle, type ViewStyle,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useKeyboardOverlap } from "../lib/keyboard";
 import { COLUMN_MAX, useLayout } from "../lib/layout";
 import { useShoppingCount } from "../lib/shoppingCount";
 import { CARD_SHADOW, PRIMARY_GRADIENT, PRIMARY_GRADIENT_STOPS, useColors } from "../lib/theme";
@@ -30,6 +31,10 @@ export function Screen({ title, headerRight, children, footer, nav, scroll = tru
 }) {
   const c = useColors();
   const { wide } = useLayout();
+  // Clavier ouvert : l'écran se décale de la hauteur du clavier (la liste défilante rétrécit et Android y fait défiler le
+  // champ en cours de saisie au-dessus du clavier) ; la barre du bas se cache le temps de la saisie.
+  const box = useRef<ViewInstance>(null);
+  const keyboard = useKeyboardOverlap(box);
   const content = [padded ? styles.content : styles.bare, wide && width === "column" ? styles.column : null];
   const body = scroll
     ? <ScrollView ref={scrollRef} contentContainerStyle={content} keyboardShouldPersistTaps="handled">{children}</ScrollView>
@@ -37,9 +42,11 @@ export function Screen({ title, headerRight, children, footer, nav, scroll = tru
   return (
     <SafeAreaView edges={nav ? ["left", "right"] : ["bottom", "left", "right"]} style={{ flex: 1, backgroundColor: c.background }}>
       {title !== undefined && <Stack.Screen options={{ title, headerRight }} />}
-      {body}
-      {footer}
-      {nav && <BottomNav active={nav} />}
+      <View ref={box} style={{ flex: 1, paddingBottom: keyboard }}>
+        {body}
+        {footer}
+        {nav && !keyboard && <BottomNav active={nav} />}
+      </View>
     </SafeAreaView>
   );
 }

@@ -25,6 +25,13 @@ Fonction serveur Mistral : `supabase/functions/mistral/index.ts` (la clé Mistra
    la première fois. Clavier ouvert, la photo du haut se replie et le panneau
    (logo, e-mail, mot de passe, bouton) remonte au-dessus du clavier : sous Android, l'application s'affiche sous les
    barres du système et la fenêtre n'est plus réduite par le clavier.
+   **Clavier sur les autres écrans** (version 0.30.0) : pour la même raison, le clavier passait par-dessus les champs du
+   bas (ajout et correction de recette, remarque sur le plat, préférences, recherche par ingrédient de l'accueil…).
+   Chaque écran se décale désormais de la hauteur du clavier qui le recouvre (`useKeyboardOverlap`, `lib/keyboard.ts`,
+   mesuré dans le repère de la fenêtre comme le clavier) : la liste rétrécit et Android y fait défiler le champ en
+   cours de saisie au-dessus du clavier ; la barre du bas et le bouton « Proposer les menus » se cachent le temps de
+   la saisie. Le composant KeyboardAvoidingView de React Native ne convenait pas : sous la bande verte du haut, il
+   laissait le bas caché sur la hauteur de cette bande.
 2. **Tickets Lidl Plus** : la page de connexion officielle de Lidl s'ouvre dans l'application ; la personne s'y connecte
    elle-même. Le jeton obtenu reste dans le stockage sécurisé du téléphone (Keychain / Keystore) et n'est jamais envoyé
    à Supabase. Chaque téléphone se connecte une fois. Depuis la 0.29.7, le jeton est rangé par foyer : un téléphone
