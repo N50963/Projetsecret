@@ -1,5 +1,5 @@
 /**
- * Illustration d'une recette : photo du foyer ou image créée par Mistral. Les images manquantes sont créées à l'avance
+ * Illustration d'une recette : photo du foyer ou image créée par Gemini. Les images manquantes sont créées à l'avance
  * par une tâche planifiée ; en attendant, un cadre neutre l'indique (pas de dessin de remplacement).
  */
 

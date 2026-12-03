@@ -335,7 +335,7 @@ export function planMeals(ctx: PlannerContext, slots: MealSlot[], options: PlanO
   return plans;
 }
 
-/** Ingrédients à acheter pour cuisiner une recette donnée à ce repas (recette ajoutée ou proposée par Mistral). */
+/** Ingrédients à acheter pour cuisiner une recette donnée à ce repas (recette ajoutée ou proposée par Gemini). */
 export function missingForSlot(ctx: PlannerContext, recipe: PlannerRecipe, slot: MealSlot, options: { todayFirst?: boolean } = {}): MissingIngredient[] {
   const byId = new Map([...ctx.recipes, recipe].map((r) => [r.id, r]));
   const stock = Stock.fromPurchases(ctx.purchases, { freezes: ctx.prefs.freezesFreshMeatFish });

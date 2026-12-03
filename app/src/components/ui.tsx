@@ -230,7 +230,7 @@ export function Pill({ icon, children, style }: { icon?: IconName; children: Rea
   );
 }
 
-/** Étiquette (« avec vos courses », « 2 à acheter », « idée Mistral »). */
+/** Étiquette (« avec vos courses », « 2 à acheter », « idée Gemini »). */
 export function Tag({ label, tone = "green", icon }: { label: string; tone?: "green" | "orange" | "plain"; icon?: IconName }) {
   const c = useColors();
   const background = tone === "green" ? c.greenSoft : c.chip;

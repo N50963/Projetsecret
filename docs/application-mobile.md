@@ -253,13 +253,22 @@ Plier ou déplier le téléphone change la présentation aussitôt, sans relance
   Mistral reçoivent la consigne (« plat frais ou léger, sans four »).
 - **Saison** : un plat hors saison recule (−6), un plat propre à la saison (une ou deux saisons) avance un peu (+1,5).
 
-## Mistral (offre gratuite)
+## Réflexion approfondie : Gemini (offre gratuite de l'API Gemini, depuis décembre 2026)
 
-- Texte : Mistral Small et Medium sont bloqués par l'offre gratuite de la clé ; la fonction utilise Ministral 14B
-  (repli sur Ministral 8B). Les recettes renvoyées sont des brouillons, vérifiés (`validateRecipe`) avant enregistrement.
-- Images : génération d'images Mistral (agent avec l'outil `image_generation`), ≈ 15 s par image, enregistrée dans le
-  stockage Supabase (`recipe-images`). L'offre gratuite n'en a accepté que 7 avant de refuser : la fonction se met alors
-  en pause 6 heures et l'application crée les images manquantes au fil de l'usage. Sans image, un dessin d'après les
+L'API Mistral devenant payante, la fonction serveur (toujours nommée `mistral`, pour ne pas changer l'application)
+appelle l'API Gemini de Google (`generativelanguage.googleapis.com`). La clé vient de Google AI Studio et se range
+uniquement dans le secret `GEMINI_API_KEY` des fonctions Supabase (jamais dans le dépôt).
+
+- Texte (recettes collées, idées, adaptation après un avis) : `gemini-flash-latest`, puis `gemini-flash-lite-latest`
+  quand le quota gratuit du premier est atteint (secret facultatif `GEMINI_TEXT_MODELS` pour changer la liste). Réponse
+  demandée en JSON ; les recettes renvoyées sont des brouillons, vérifiés (`validateRecipe`) avant enregistrement.
+- Photos de recettes et recette lue à voix haute : les mêmes modèles lisent l'image et le son directement
+  (`GEMINI_VISION_MODELS`, `GEMINI_AUDIO_MODELS`).
+- Images : `gemini-2.5-flash-image` (`GEMINI_IMAGE_MODEL`). La création d'images n'est pas toujours comprise dans
+  l'offre gratuite : au premier refus, la fonction se met en pause une heure et les plats gardent leur photo libre de
+  Wikimedia Commons ou la photo du foyer.
+- Jusqu'en novembre 2026 : Mistral (Ministral 14B et 8B pour le texte, agent `image_generation` pour les images, Voxtral
+  pour la voix). Sans image, un dessin d'après les
   ingrédients s'affiche ; une photo prise par le foyer remplace l'image.
 - Plats restés sans image : photo libre de Wikimedia Commons (licence libre, crédits dans Profil › Crédits des photos).
 - Illustrations toutes dans Supabase (version 0.27.0) : photos des plats (`recipe-images`, ≈ 1 173 px), photos du foyer
@@ -284,7 +293,7 @@ Plier ou déplier le téléphone change la présentation aussitôt, sans relance
 - Ingrédients sur fond blanc : sujet détouré (rembg) et centré sur un carré blanc, ou photo telle quelle (non recadrée)
   sur fond blanc pour les graines, poudres et photos mal détourées (`app/scripts/ingredients-fond-blanc.py`, sortie dans
   `data/ingredients`) ; vignette bordée sur la fiche.
-- Limite : 40 appels par heure et par foyer (journal `ai_calls`).
+- Limite : 40 appels par heure et par foyer (journal `ai_calls` ; secret facultatif `AI_HOURLY_LIMIT`).
 - Déploiement de la fonction `mistral` : son point d'entrée déployé importe `supabase/functions/mistral/index.ts` du
   dépôt GitHub à un commit figé (`https://raw.githubusercontent.com/n50963/projetsecret/<commit>/…`) ; le module est
   intégré au paquet de la fonction au déploiement (aucun accès à GitHub ensuite). Pour une nouvelle version : pousser

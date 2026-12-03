@@ -1,14 +1,16 @@
 /**
- * Fonction serveur « mistral » : seul endroit où la clé Mistral est utilisée (secret MISTRAL_API_KEY).
+ * Fonction serveur « mistral » (nom gardé pour l'application) : seul endroit où la clé d'IA est utilisée. Depuis décembre
+ * 2026, l'IA est Gemini de Google (offre gratuite de l'API Gemini, clé de Google AI Studio dans le secret GEMINI_API_KEY) :
+ * l'API Mistral devenait payante.
  * Actions (corps JSON { action, household_id, ... }) :
  *  - status            : la clé est-elle configurée et quels modèles répondent (sans compte : modèles listés seulement) ;
  *  - import_recipe     : met en forme une recette collée en texte (ingrédients rattachés au référentiel) ;
  *  - generate_recipes  : propose de nouvelles recettes selon les notes du foyer, l'équilibre demandé et les achats récents ;
  *  - adapt_recipe      : après un avis (étoiles et commentaire : « trop sec »...), améliore la recette si elle est améliorable
  *                        ({ improvable: false } sinon) ;
- *  - illustrate        : crée l'illustration d'une recette (génération d'image Mistral) et l'enregistre en JPEG ;
+ *  - illustrate        : crée l'illustration d'une recette (génération d'image Gemini) et l'enregistre en JPEG ;
  *  - illustrate_missing: tâche planifiée (pg_cron, jeton x-cron-token) qui crée les illustrations manquantes (et remplace
- *                        celles de l'essai Pollinations), quelques-unes par passage, selon le quota gratuit de Mistral ;
+ *                        celles de l'essai Pollinations), quelques-unes par passage, selon le quota gratuit ;
  *  - shrink_images     : (jeton x-cron-token) réduit à 800 px les images enregistrées avant cette limite ;
  *  - ingredient_images : (jeton x-cron-token) vignettes des ingrédients, images libres de Wikimedia Commons.
  *  - ingredient_candidates : (jeton x-cron-token) photos libres candidates de Commons pour remplacer une vignette ;
@@ -18,7 +20,7 @@
  *                        forme comme un texte collé ;
  *  - import_url        : recette d'une page internet (données structurées schema.org Recipe, sinon texte de la page), mise en
  *                        forme de même ;
- *  - import_audio      : recette lue à voix haute : enregistrement transcrit (Voxtral), puis mis en forme.
+ *  - import_audio      : recette lue à voix haute : enregistrement transcrit (Gemini), puis mis en forme.
  * Les recettes renvoyées sont des brouillons : l'application les vérifie et les fait confirmer avant de les enregistrer.
  */
 
@@ -26,25 +28,26 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.1
 import { decode as decodePng } from "npm:fast-png@6.2.0";
 import jpeg from "npm:jpeg-js@0.4.4";
 
-const MISTRAL = "https://api.mistral.ai/v1";
-const TEXT_MODELS = (Deno.env.get("MISTRAL_TEXT_MODELS") ?? "mistral-small-latest,ministral-14b-latest,ministral-8b-latest").split(",").map((m) => m.trim());
-const IMAGE_MODEL = Deno.env.get("MISTRAL_IMAGE_MODEL") ?? "mistral-medium-latest";
-/** Modèles qui lisent les photos (le premier accepté par la clé est retenu). */
-const VISION_MODELS = (Deno.env.get("MISTRAL_VISION_MODELS") ?? "mistral-small-latest,pixtral-12b-latest,ministral-14b-latest,ministral-8b-latest")
-  .split(",").map((m) => m.trim());
-/** Transcription de la voix (recette lue à voix haute). */
-const TRANSCRIBE_MODEL = Deno.env.get("MISTRAL_TRANSCRIBE_MODEL") ?? "voxtral-mini-latest";
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
+const models = (name: string, fallback: string) => (Deno.env.get(name) ?? fallback).split(",").map((m) => m.trim()).filter(Boolean);
+/** Modèles de texte, essayés dans l'ordre (le suivant quand le quota gratuit du premier est atteint). */
+const TEXT_MODELS = models("GEMINI_TEXT_MODELS", "gemini-flash-latest,gemini-flash-lite-latest");
+/** Lecture des photos et transcription de la voix : les mêmes modèles (Gemini lit les images et le son). */
+const VISION_MODELS = models("GEMINI_VISION_MODELS", "gemini-flash-latest,gemini-flash-lite-latest");
+const AUDIO_MODELS = models("GEMINI_AUDIO_MODELS", "gemini-flash-latest,gemini-flash-lite-latest");
+/** Création d'images (peut ne pas être comprise dans l'offre gratuite : la création se met alors en pause). */
+const IMAGE_MODEL = Deno.env.get("GEMINI_IMAGE_MODEL") ?? "gemini-2.5-flash-image";
 /** Page de recette : temps et taille de lecture bornés. */
 const PAGE_TIMEOUT_MS = 20_000;
 const PAGE_MAX_BYTES = 3_000_000;
 /** Appels par foyer et par heure, pour ménager le quota gratuit. */
-const HOURLY_LIMIT = Number(Deno.env.get("MISTRAL_HOURLY_LIMIT") ?? "40");
+const HOURLY_LIMIT = Number(Deno.env.get("AI_HOURLY_LIMIT") ?? Deno.env.get("MISTRAL_HOURLY_LIMIT") ?? "40");
 /** Plan gratuit Supabase : une fonction dispose de 150 s ; chaque appel extérieur est borné pour répondre avant. */
-const MISTRAL_TIMEOUT_MS = 100_000;
+const AI_TIMEOUT_MS = 100_000;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 /** Journal des appels conservé 90 jours (taille de la base). */
 const LOG_RETENTION_DAYS = 90;
-/** Après un refus de Mistral (quota d'images de l'offre gratuite), plus aucune demande d'image pendant ce délai. */
+/** Après un refus de Gemini (quota d'images de l'offre gratuite), plus aucune demande d'image pendant ce délai. */
 const IMAGE_PAUSE_MS = 3600 * 1000;
 /** Tâche planifiée : une nouvelle image n'est commencée que dans ce délai (une image prend 15 à 30 s, limite de 150 s). */
 const BATCH_START_BUDGET_MS = 45_000;
@@ -80,17 +83,20 @@ function envKey(jsonName: string, legacyName: string): string {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const admin = () => createClient(SUPABASE_URL, envKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
 
-// --- Mistral ---------------------------------------------------------------------------------------------------------
+// --- Gemini (API Gemini de Google, offre gratuite) ---------------------------------------------------------------
 
 let workingModel: string | null = null;
 
-async function mistralFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const key = Deno.env.get("MISTRAL_API_KEY");
-  if (!key) throw new HttpError(503, "La réflexion approfondie n'est pas configurée sur le serveur (clé absente dans les secrets des fonctions).");
+type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+
+/** Appel generateContent d'un modèle Gemini. */
+async function geminiFetch(model: string, body: unknown): Promise<Response> {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw new HttpError(503, "La réflexion approfondie n'est pas configurée sur le serveur (clé Gemini absente dans les secrets des fonctions).");
   try {
-    return await fetch(`${MISTRAL}${path}`, {
-      ...init, signal: AbortSignal.timeout(MISTRAL_TIMEOUT_MS),
-      headers: { Authorization: `Bearer ${key}`, ...(typeof init.body === "string" ? { "Content-Type": "application/json" } : {}), ...init.headers },
+    return await fetch(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST", signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === "TimeoutError") throw new HttpError(504, "La réflexion approfondie prend trop de temps : réessayez.");
@@ -98,79 +104,70 @@ async function mistralFetch(path: string, init: RequestInit = {}): Promise<Respo
   }
 }
 
-/** Modèle bloqué par l'offre (limite à 0) ou momentanément saturé : on passe au suivant. */
-const unavailable = (r: Response) => r.status === 429 || r.status === 403 || r.headers.get("x-ratelimit-limit-req-minute") === "0";
+/** Modèle hors de l'offre gratuite, introuvable ou momentanément saturé : on passe au suivant. */
+const unavailable = (r: Response) => r.status === 429 || r.status === 403 || r.status === 404 || r.status === 503;
 
-async function chatJson(messages: Array<{ role: string; content: string }>, temperature: number): Promise<{ data: any; model: string }> {
-  const models = workingModel ? [workingModel, ...TEXT_MODELS.filter((m) => m !== workingModel)] : TEXT_MODELS;
-  let last = "";
-  for (const model of models) {
-    const r = await mistralFetch("/chat/completions", {
-      method: "POST", body: JSON.stringify({ model, messages, temperature, response_format: { type: "json_object" } }),
-    });
+/** Texte de la réponse (toutes les parties texte du premier candidat). */
+const replyText = (body: any) => ((body.candidates?.[0]?.content?.parts ?? []) as any[]).map((p) => p.text ?? "").join("");
+
+/**
+ * Appel aux modèles de la liste, dans l'ordre (celui qui a répondu la dernière fois d'abord) ; renvoie la réponse du
+ * premier qui accepte. `failure` : message quand aucun ne répond (quota gratuit atteint partout).
+ */
+async function generate(list: string[], body: unknown, failure: string, sticky = false): Promise<{ body: any; model: string }> {
+  const order = sticky && workingModel && list.includes(workingModel) ? [workingModel, ...list.filter((m) => m !== workingModel)] : list;
+  for (const model of order) {
+    const r = await geminiFetch(model, body);
     if (unavailable(r)) {
-      last = `${model} : ${r.status}`;
       await r.body?.cancel();
       continue;
     }
     if (!r.ok) throw new HttpError(502, `La réflexion approfondie a échoué (erreur ${r.status}) : réessayez.`);
-    const body = await r.json();
-    workingModel = model;
-    const content = body.choices?.[0]?.message?.content ?? "";
-    try {
-      return { data: JSON.parse(content), model };
-    } catch {
-      throw new HttpError(502, "La réflexion approfondie a renvoyé une réponse illisible : réessayez.");
-    }
+    if (sticky) workingModel = model;
+    return { body: await r.json(), model };
   }
-  throw new HttpError(429, "La réflexion approfondie est indisponible pour le moment (quota gratuit atteint) : réessayez plus tard.");
+  throw new HttpError(429, failure);
 }
 
-/** Texte d'une recette photographiée, lu par le premier modèle de vision que la clé accepte. */
+async function chatJson(messages: Array<{ role: string; content: string }>, temperature: number): Promise<{ data: any; model: string }> {
+  const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+  const contents = messages.filter((m) => m.role !== "system")
+    .map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+  const { body, model } = await generate(TEXT_MODELS, {
+    ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+    contents, generationConfig: { temperature, responseMimeType: "application/json" },
+  }, "La réflexion approfondie est indisponible pour le moment (quota gratuit atteint) : réessayez plus tard.", true);
+  const content = replyText(body).trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  try {
+    return { data: JSON.parse(content), model };
+  } catch {
+    throw new HttpError(502, "La réflexion approfondie a renvoyé une réponse illisible : réessayez.");
+  }
+}
+
+/** Texte d'une recette photographiée, lu par le premier modèle qui accepte. */
 async function visionText(images: string[]): Promise<{ text: string; model: string }> {
-  const content = [
-    { type: "text", text: "Ces photos montrent une recette de cuisine (page de livre, fiche, écran, papier manuscrit), éventuellement sur "
+  const parts: Part[] = [
+    { text: "Ces photos montrent une recette de cuisine (page de livre, fiche, écran, papier manuscrit), éventuellement sur "
       + "plusieurs pages. Recopie fidèlement tout le texte utile de la recette, dans sa langue : titre, nombre de personnes, temps, "
       + "ingrédients avec leurs quantités, étapes dans l'ordre. N'invente rien et n'ajoute aucun commentaire. Si aucune recette n'est "
       + "lisible, réponds exactement AUCUNE_RECETTE." },
-    ...images.map((b64) => ({ type: "image_url", image_url: `data:image/jpeg;base64,${b64}` })),
+    ...images.map((data) => ({ inlineData: { mimeType: "image/jpeg", data } })),
   ];
-  let last = "";
-  for (const model of VISION_MODELS) {
-    const r = await mistralFetch("/chat/completions", { method: "POST", body: JSON.stringify({ model, temperature: 0, messages: [{ role: "user", content }] }) });
-    if (unavailable(r)) {
-      last = `${model} : ${r.status}`;
-      await r.body?.cancel();
-      continue;
-    }
-    if (!r.ok) {
-      const detail = (await r.text()).slice(0, 300);
-      // Modèle sans lecture d'image : le suivant.
-      if (r.status === 400 || r.status === 422) {
-        last = `${model} : ${detail}`;
-        continue;
-      }
-      throw new HttpError(502, `La photo n'a pas pu être lue (erreur ${r.status}) : réessayez.`);
-    }
-    const body = await r.json();
-    return { text: String(body.choices?.[0]?.message?.content ?? ""), model };
-  }
-  throw new HttpError(429, "La lecture des photos est indisponible pour le moment : réessayez plus tard.");
+  const { body, model } = await generate(VISION_MODELS, { contents: [{ role: "user", parts }], generationConfig: { temperature: 0 } },
+    "La lecture des photos est indisponible pour le moment : réessayez plus tard.");
+  return { text: replyText(body), model };
 }
 
-/** Recette lue à voix haute : transcription de l'enregistrement (Voxtral). */
-async function transcribe(audio: string, mime: string): Promise<string> {
-  const bytes = Uint8Array.from(atob(audio), (ch) => ch.charCodeAt(0));
-  const ext = mime.includes("webm") ? "webm" : mime.includes("ogg") ? "ogg" : mime.includes("wav") ? "wav" : mime.includes("mpeg") ? "mp3" : "m4a";
-  const form = new FormData();
-  form.append("model", TRANSCRIBE_MODEL);
-  form.append("language", "fr");
-  form.append("file", new Blob([bytes], { type: mime || "audio/mp4" }), `recette.${ext}`);
-  const r = await mistralFetch("/audio/transcriptions", { method: "POST", body: form });
-  if (unavailable(r)) throw new HttpError(429, "La transcription de la voix n'est pas disponible pour le moment : réessayez plus tard.");
-  if (!r.ok) throw new HttpError(502, `La voix n'a pas pu être transcrite (erreur ${r.status}) : réessayez.`);
-  const body = await r.json();
-  return String(body.text ?? "").trim();
+/** Recette lue à voix haute : transcription de l'enregistrement. */
+async function transcribe(audio: string, mime: string): Promise<{ text: string; model: string }> {
+  const parts: Part[] = [
+    { inlineData: { mimeType: mime || "audio/mp4", data: audio } },
+    { text: "Transcris fidèlement cet enregistrement en français, mot pour mot, sans commentaire ni mise en forme." },
+  ];
+  const { body, model } = await generate(AUDIO_MODELS, { contents: [{ role: "user", parts }], generationConfig: { temperature: 0 } },
+    "La transcription de la voix n'est pas disponible pour le moment : réessayez plus tard.");
+  return { text: replyText(body).trim(), model };
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", eacute: "é", egrave: "è", ecirc: "ê",
@@ -442,77 +439,28 @@ async function householdContext(db: SupabaseClient, householdId: string) {
 
 // --- Illustrations -------------------------------------------------------------------------------------------------------
 
-async function imageAgent(db: SupabaseClient): Promise<string> {
-  const { data } = await db.from("app_settings").select("value").eq("key", "mistral_image_agent").maybeSingle();
-  if (data?.value) return data.value;
-  const r = await mistralFetch("/agents", {
-    method: "POST",
-    body: JSON.stringify({
-      model: IMAGE_MODEL, name: "Illustrations de recettes", tools: [{ type: "image_generation" }],
-      instructions: "Tu crées une seule image par demande : une photographie culinaire réaliste et appétissante du plat décrit, sans texte ni logo.",
-    }),
-  });
-  if (!r.ok) throw new HttpError(r.status === 429 || r.status === 403 ? 429 : 502, `Création d'images indisponible avec cette clé (${r.status}).`);
-  const agent = await r.json();
-  await db.from("app_settings").upsert({ key: "mistral_image_agent", value: agent.id, updated_at: new Date().toISOString() });
-  return agent.id;
-}
-
-/** Lien de l'image produite par l'outil (la réponse de l'outil contient {"url": ...}). */
-function findImageUrl(conv: any): string | null {
-  for (const o of conv.outputs ?? []) {
-    if (o.type !== "tool.execution") continue;
-    const result = o.info?.result;
-    try {
-      const url = (typeof result === "string" ? JSON.parse(result) : result)?.url;
-      if (typeof url === "string" && url.startsWith("https://")) return url;
-    } catch { /* résultat non JSON : recherche du lien ci-dessous */ }
-    const match = JSON.stringify(o.info ?? {}).match(/https:\/\/[^"\\\s]+/);
-    if (match) return match[0];
-  }
-  return null;
-}
-
-/** Premier fichier produit par un outil (l'image), où qu'il soit dans la réponse. */
-function findToolFile(node: any): { file_id: string } | null {
-  if (!node || typeof node !== "object") return null;
-  if (node.type === "tool_file" && node.file_id) return node;
-  for (const value of Array.isArray(node) ? node : Object.values(node)) {
-    const found = findToolFile(value);
-    if (found) return found;
-  }
-  return null;
-}
-
-/** Image créée par Mistral (agent avec l'outil de génération d'images). */
-async function mistralImage(db: SupabaseClient, prompt: string): Promise<Uint8Array> {
+/** Image créée par Gemini (modèle de création d'images). */
+async function aiImage(db: SupabaseClient, prompt: string): Promise<Uint8Array> {
   const pause = (await db.from("app_settings").select("value").eq("key", "mistral_image_pause_until").maybeSingle()).data?.value;
   if (pause && Date.parse(pause) > Date.now()) {
     throw new HttpError(429, `Création d'images en pause jusqu'à ${new Date(pause).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })} (quota gratuit).`);
   }
-  const agentId = await imageAgent(db);
-  const r = await mistralFetch("/conversations", { method: "POST", body: JSON.stringify({ agent_id: agentId, inputs: prompt }) });
+  const r = await geminiFetch(IMAGE_MODEL, {
+    contents: [{ role: "user", parts: [{ text: "Une seule image : photographie culinaire réaliste et appétissante du plat décrit, sans texte ni logo. " + prompt }] }],
+    generationConfig: { responseModalities: ["IMAGE"] },
+  });
   if (!r.ok) {
     if (unavailable(r)) {
       await db.from("app_settings").upsert({ key: "mistral_image_pause_until", value: new Date(Date.now() + IMAGE_PAUSE_MS).toISOString(),
         updated_at: new Date().toISOString() });
     }
-    // Le message de Mistral indique la limite atteinte (gardé dans le journal ai_calls).
+    // Le message de Gemini indique la limite atteinte (gardé dans le journal ai_calls).
     throw new HttpError(unavailable(r) ? 429 : 502, `Création d'images indisponible avec cette clé (${r.status} : ${(await r.text()).slice(0, 160)}).`);
   }
-  const conv = await r.json();
-  const chunk = findToolFile(conv);
-  const url = chunk?.file_id ? null : findImageUrl(conv);
-  if (!chunk?.file_id && !url) {
-    const shape = (conv.outputs ?? []).map((o: any) => o.type === "tool.execution"
-      ? `outil ${o.name ?? ""} ${JSON.stringify(o.info ?? o.arguments ?? {}).slice(0, 120)}`
-      : `${o.type} ${typeof o.content === "string" ? o.content.slice(0, 160) : JSON.stringify(o.content).slice(0, 160)}`);
-    throw new HttpError(502, "Aucune image n'a été créée : réessayez plus tard.");
-  }
-  const file = chunk?.file_id ? await mistralFetch(`/files/${chunk.file_id}/content`, { headers: { Accept: "*/*" } })
-    : await fetch(url!, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-  if (!file.ok) throw new HttpError(502, `Image non téléchargée (${file.status}).`);
-  return new Uint8Array(await file.arrayBuffer());
+  const body = await r.json();
+  const image = ((body.candidates?.[0]?.content?.parts ?? []) as any[]).find((p) => p.inlineData?.data);
+  if (!image) throw new HttpError(502, "Aucune image n'a été créée : réessayez plus tard.");
+  return Uint8Array.from(atob(image.inlineData.data), (ch) => ch.charCodeAt(0));
 }
 
 /** Largeur des images enregistrées : assez pour la photo pleine largeur d'un téléphone, légère à télécharger (≈ 70 Ko). */
@@ -585,7 +533,7 @@ function downscale(src: { width: number; height: number; rgba: Uint8Array }, wid
   return { width, height, rgba: out };
 }
 
-/** Image enregistrée en JPEG de 800 px de large (les PNG de Mistral pèsent ≈ 20 fois plus). */
+/** Image enregistrée en JPEG de 800 px de large (les PNG créés par l’IA pèsent ≈ 20 fois plus). */
 function asJpeg(bytes: Uint8Array): Uint8Array {
   const img = downscale(decodeImage(bytes), IMAGE_WIDTH);
   return jpeg.encode({ data: img.rgba, width: img.width, height: img.height }, JPEG_QUALITY).data;
@@ -862,7 +810,7 @@ async function illustrate(reader: SupabaseClient, recipeId: string): Promise<{ p
   if (await hasHouseholdPhoto(db, recipe.id, owner)) return { path: "" };
   const prompt = `Génère une image avec l'outil de génération d'images. Photographie culinaire réaliste, vue de trois-quarts, lumière naturelle, assiette familiale simple : « ${recipe.name} ». `
     + `${recipe.description ?? ""} Ingrédients : ${ingredients}. Pas de texte.`;
-  const bytes = asJpeg(await mistralImage(db, prompt));
+  const bytes = asJpeg(await aiImage(db, prompt));
   if (bytes.length > 5_000_000) throw new HttpError(502, "Image trop lourde.");
   // Format réel d'après les premiers octets (l'en-tête HTTP du lien n'est pas fiable).
   const contentType = bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg"
@@ -873,14 +821,14 @@ async function illustrate(reader: SupabaseClient, recipeId: string): Promise<{ p
   const up = await db.storage.from("recipe-images").upload(path, bytes, { contentType, upsert: true });
   if (up.error) throw new HttpError(500, `Image non enregistrée : ${up.error.message}`);
   // La date sert de version pour le cache des téléphones.
-  const ins = await db.from("recipe_images").upsert({ recipe_id: recipe.id, household_id: owner, storage_path: path, source: "mistral",
+  const ins = await db.from("recipe_images").upsert({ recipe_id: recipe.id, household_id: owner, storage_path: path, source: "gemini",
     created_at: new Date().toISOString() }, { onConflict: "recipe_id,household_id" });
   if (ins.error) throw new HttpError(500, `Image non référencée : ${ins.error.message}`);
   return { path };
 }
 
 /**
- * Crée les illustrations manquantes, une à la fois, jusqu'à un échec (quota Mistral) ou à la fin du temps imparti.
+ * Crée les illustrations manquantes, une à la fois, jusqu’à un échec (quota de Gemini) ou à la fin du temps imparti.
  * Les images de l'essai Pollinations comptent comme manquantes : elles restent affichées jusqu'à leur remplacement.
  */
 async function illustrateMissing(db: SupabaseClient) {
@@ -958,7 +906,10 @@ Deno.serve(async (req) => {
 
   try {
     if (body.action === "status" && !userId) {
-      const r = await mistralFetch("/models");
+      const key = Deno.env.get("GEMINI_API_KEY");
+      if (!key) return json({ configured: false, key_valid: false, signed_in: false });
+      const r = await fetch(`${GEMINI}/models`, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+      await r.body?.cancel();
       return json({ configured: true, key_valid: r.ok, signed_in: false });
     }
     if (!userId) throw new HttpError(401, "Connexion requise.");
@@ -1025,11 +976,11 @@ Deno.serve(async (req) => {
         const audio = String(body.audio ?? "").replace(/^data:[^,]+,/, "");
         if (audio.length < 2000) throw new HttpError(400, "Enregistrement vide : lisez la recette à voix haute, puis arrêtez l'enregistrement.");
         if (audio.length > 14_000_000) throw new HttpError(413, "Enregistrement trop long : 8 minutes au plus.");
-        const text = await transcribe(audio, String(body.mime ?? "audio/mp4"));
+        const { text, model: listener } = await transcribe(audio, String(body.mime ?? "audio/mp4"));
         if (text.length < 40) throw new HttpError(422, "Enregistrement trop court ou inaudible : lisez la recette plus près du téléphone.");
         const { out, model } = await importText(text, "Recette lue à voix haute (transcription automatique, ponctuation approximative) : "
           + "reconstitue les ingrédients et les étapes.");
-        await log(true, `${TRANSCRIBE_MODEL} + ${model}`);
+        await log(true, `${listener} + ${model}`);
         return json({ ...out, model, source_text: text });
       }
       if (body.action === "generate_recipes") {

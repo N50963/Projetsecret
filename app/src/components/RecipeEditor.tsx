@@ -1,5 +1,5 @@
 /**
- * Éditeur de recette : le brouillon proposé par Mistral (import, adaptation) ou la recette à corriger est entièrement
+ * Éditeur de recette : le brouillon proposé par Gemini (import, adaptation) ou la recette à corriger est entièrement
  * modifiable avant d'être enregistré ; c'est la version de l'utilisateur qui compte. Chaque étape montre le minuteur
  * qu'elle aura ; les étapes et les ingrédients se déplacent, s'insèrent où l'on veut et se retirent. Chaque ingrédient
  * se relie au référentiel (recherche, suggestions, liaison d'office quand le libellé est clair) : la fiche affiche alors

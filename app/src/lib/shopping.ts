@@ -23,7 +23,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/
 export function shoppingLines(items: ShoppingItem[]): ShoppingLine[] {
   const lines = new Map<string, ShoppingLine>();
   for (const i of items) {
-    // Majuscule initiale pour tous (les recettes de Mistral en mettent, les autres non).
+    // Majuscule initiale pour tous (les recettes de Gemini en mettent, les autres non).
     const bare = shoppingName(i.label, i.quantity !== null);
     const name = bare.charAt(0).toUpperCase() + bare.slice(1);
     const key = `${fold(name)}|${i.unit ?? ""}`;

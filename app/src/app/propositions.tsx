@@ -23,7 +23,7 @@ import {
 import { createRecipe, currentSeason, type MainProtein } from "../modules/recipes";
 import { errorText, isNetworkError, retryQuietly } from "../lib/errors";
 
-/** Résumé de l'équilibre de la semaine pour orienter les idées de Mistral. */
+/** Résumé de l'équilibre de la semaine pour orienter les idées de Gemini. */
 function balanceBrief(ctx: PlannerContext, mealsInPlan: number): string {
   const byId = new Map(ctx.recipes.map((r) => [r.id, r]));
   const chosen = ctx.accepted.map((m) => byId.get(m.recipeId)).filter((r) => r !== undefined);
@@ -41,7 +41,7 @@ function balanceBrief(ctx: PlannerContext, mealsInPlan: number): string {
 }
 
 /**
- * Trois protéines différentes pour les idées de Mistral (une demande par idée) : d'abord celles qui manquent à l'équilibre
+ * Trois protéines différentes pour les idées de Gemini (une demande par idée) : d'abord celles qui manquent à l'équilibre
  * de la semaine, jamais celles que le foyer exclut.
  */
 function ideaProteins(ctx: PlannerContext, mealsInPlan: number): MainProtein[] {
@@ -59,7 +59,7 @@ function ideaProteins(ctx: PlannerContext, mealsInPlan: number): MainProtein[] {
   return [...new Set(order)].filter(allowed).slice(0, 3);
 }
 
-/** Idées de Mistral pour un repas : chacune arrive dès qu'elle est prête. */
+/** Idées de Gemini pour un repas : chacune arrive dès qu'elle est prête. */
 interface Ideas {
   slotId: string;
   drafts: Draft[];
@@ -67,10 +67,10 @@ interface Ideas {
   failed: string | null;
 }
 
-/** Écart entre les demandes d'idées envoyées ensemble (limite de débit de l'offre gratuite de Mistral). */
+/** Écart entre les demandes d'idées envoyées ensemble (limite de débit de l'offre gratuite de Gemini). */
 const IDEA_STAGGER_MS = 1500;
 
-/** Idées de Mistral autour d'un ingrédient imposé : trois façons de le cuisiner. */
+/** Idées de Gemini autour d'un ingrédient imposé : trois façons de le cuisiner. */
 const INGREDIENT_STYLES = ["un plat mijoté ou au four", "un plat rapide à la poêle ou au wok", "une salade composée, un gratin ou une tarte"];
 
 /** Carte vue pendant le swipe : rien n'est enregistré avant le récapitulatif de fin. */
@@ -90,7 +90,7 @@ interface Focus {
 }
 
 /**
- * Propositions de menus, repas par repas (swipe, tours avec les courses puis quelques achats, idées de Mistral).
+ * Propositions de menus, repas par repas (swipe, tours avec les courses puis quelques achats, idées de Gemini).
  * Menu du jour (paramètre `slot`, éventuellement `ingredient`) : un seul repas, d'après un ingrédient acheté ou à acheter ;
  * une fois choisi, si un repas prévu plus tard manque d'un ingrédient déjà compté, le foyer choisit de le remplacer
  * (nouvelles propositions selon ce qui reste) ou de le garder (ingrédients ajoutés à la liste de courses) ; la fiche du
@@ -144,12 +144,12 @@ export default function Propositions() {
   const saved = useRef(new Set<string>());
   /** Récapitulatif ouvert avant la fin : les repas restants resteront à choisir. */
   const [reviewing, setReviewing] = useState(false);
-  // Une seule illustration demandée à la fois ; plus aucune pendant la session si Mistral refuse (quota gratuit).
+  // Une seule illustration demandée à la fois ; plus aucune pendant la session si Gemini refuse (quota gratuit).
   const illustrating = useRef(false);
   const imagesPaused = useRef(false);
   const ideaTimers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
-  // Demandes à Mistral abandonnées dès qu'elles ne servent plus : sur Android, 5 connexions au plus vers Supabase, et une
-  // demande à Mistral (20 à 60 s) en occupe une ; laissées en cours, elles retardaient l'enregistrement des choix suivants.
+  // Demandes à Gemini abandonnées dès qu'elles ne servent plus : sur Android, 5 connexions au plus vers Supabase, et une
+  // demande à Gemini (20 à 60 s) en occupe une ; laissées en cours, elles retardaient l'enregistrement des choix suivants.
   const ideaAbort = useRef<AbortController | null>(null);
   const illustrateAbort = useRef<AbortController | null>(null);
   // Choix enregistrés en arrière-plan : le menu suivant s'affiche tout de suite.
@@ -368,7 +368,7 @@ export default function Propositions() {
   };
 
   /**
-   * Demande 3 idées à Mistral pour un repas, une par protéine, envoyées presque ensemble : la première arrive en 20 à 30 s
+   * Demande 3 idées à Gemini pour un repas, une par protéine, envoyées presque ensemble : la première arrive en 20 à 30 s
    * (contre près d'une minute pour 3 idées d'un coup) et s'affiche aussitôt.
    */
   const startIdeas = useCallback((slot: PlannedSlot, context: PlannerContext) => {

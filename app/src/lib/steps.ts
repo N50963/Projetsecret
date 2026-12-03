@@ -87,7 +87,7 @@ const NOUN_PHRASE = new RegExp(`(^|[\\s(])(les|le|la|l['’]|des|du)\\s*((?:pomm
 const PREPOSITION = /\s(?:à|au|aux|dans|avec|sur|sans|pour|en|jusqu)(?![a-zà-ÿ])|\set\sd(?:e\s|['’])/i;
 const ARTICLE = /(?:^|\s)(?:(?:le|la|les|du|des|un|une)\s|l['’])/i;
 
-/** Texte sans mise en forme Markdown (« **5 min** ») que Mistral ajoute parfois. */
+/** Texte sans mise en forme Markdown (« **5 min** ») que Gemini ajoute parfois. */
 export const plain = (s: string) => s.replace(/\*\*|__|`/g, "").replace(/\s{2,}/g, " ").trim();
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

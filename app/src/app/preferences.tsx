@@ -16,7 +16,7 @@ const SPICES: Array<[SpiceLevel, string]> = [["aucun", "Rien d'épicé"], ["doux
 const ALLERGENS: Array<[string, string]> = [["gluten", "Gluten"], ["lait", "Lait"], ["oeuf", "Œuf"], ["fruits_a_coque", "Fruits à coque"],
   ["poisson", "Poisson"], ["crustaces", "Crustacés"], ["soja", "Soja"], ["sesame", "Sésame"]];
 
-/** Préférences du foyer : appliquées d'office aux propositions de menus et aux idées de Mistral. */
+/** Préférences du foyer : appliquées d'office aux propositions de menus et aux idées de Gemini. */
 export default function Preferences() {
   const household = useHousehold();
   const { session, changePassword } = useSession();

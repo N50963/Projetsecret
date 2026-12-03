@@ -95,7 +95,7 @@ function ProductCard({ product, edit, names, options, open, busy, onToggle, onCh
 
 /**
  * Module de correction des produits : après l'import des tickets Lidl, les nouveaux produits (les non reconnus d'abord)
- * avec ce que MenuBily en a compris ; Mistral propose une lecture des non reconnus ; le foyer valide ou corrige.
+ * avec ce que MenuBily en a compris ; Gemini propose une lecture des non reconnus ; le foyer valide ou corrige.
  */
 export default function Produits() {
   const household = useHousehold();
@@ -117,7 +117,7 @@ export default function Produits() {
       setOptions(opts);
       setItems(list);
       setEdits((prev) => ({ ...Object.fromEntries(list.map((p) => [p.id, prev[p.id] ?? editOf(p)])) }));
-      // Lecture des produits non reconnus par Mistral (pré-remplit la correction, le foyer garde le dernier mot).
+      // Lecture des produits non reconnus par Gemini (pré-remplit la correction, le foyer garde le dernier mot).
       const unknown = list.filter((p) => p.unknown).map((p) => p.id);
       if (unknown.length) {
         suggestProducts(household.id, unknown).then(({ suggestions }) => setEdits((prev) => {
@@ -161,7 +161,7 @@ export default function Produits() {
 
   const confirm = (p: ShopProduct) => run(p.id, async () => {
     const e = edits[p.id] ?? editOf(p);
-    // Une suggestion de Mistral acceptée devient une correction du foyer.
+    // Une suggestion de Gemini acceptée devient une correction du foyer.
     if (e.suggested && e.role) await correctProduct(p.id, e.name, e.role, e.ingredients);
     else await confirmProducts([p.id]);
     setItems((list) => (list ?? []).filter((x) => x.id !== p.id));

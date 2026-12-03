@@ -17,7 +17,7 @@ import { useColors } from "../lib/theme";
 import { createRecipe, validateRecipe } from "../modules/recipes";
 import { errorText } from "../lib/errors";
 
-/** Photo du plat, facultative : appareil photo ou galerie. Sans photo, Mistral crée une illustration. */
+/** Photo du plat, facultative : appareil photo ou galerie. Sans photo, Gemini crée une illustration. */
 function PhotoPicker({ photo, onChange, onError }: { photo: PickedPhoto | null; onChange: (p: PickedPhoto | null) => void; onError: (m: string) => void }) {
   const c = useColors();
   const pick = (camera: boolean) => pickDishPhoto(camera).then((p) => p && onChange(p), (e) => onError(errorText(e)));
@@ -61,7 +61,7 @@ const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms
 
 /**
  * Ajouter une recette : photo de la recette (livre, fiche, écran, manuscrit, jusqu'à 4 pages), lien de la page internet,
- * lecture à voix haute (transcrite), texte collé ou saisie libre. Mistral lit la source et met la recette en forme
+ * lecture à voix haute (transcrite), texte collé ou saisie libre. Gemini lit la source et met la recette en forme
  * (durées et minuteurs compris) ; l'utilisateur la relit et la corrige, il a le dernier mot ; photo du plat facultative.
  */
 export default function AjoutRecette() {
@@ -74,7 +74,7 @@ export default function AjoutRecette() {
   const recorder = useAudioRecorder(VOICE);
   const recording = useAudioRecorderState(recorder, 250);
   const [voice, setVoice] = useState<{ uri: string; ms: number } | null>(null);
-  /** Ce que Mistral a lu (photo, page) ou entendu (voix), montré sous le brouillon. */
+  /** Ce que Gemini a lu (photo, page) ou entendu (voix), montré sous le brouillon. */
   const [sourceText, setSourceText] = useState("");
   const [text, setText] = useState("");
   const [name, setName] = useState("");
@@ -90,7 +90,7 @@ export default function AjoutRecette() {
   const source = mode === "coller" ? text
     : `${name}\nTemps : ${time}\nIngrédients pour ${household.defaultServings} personnes :\n${ingredients}\nÉtapes :\n${steps}`;
 
-  /** Lecture de la source choisie par Mistral, puis brouillon à relire. */
+  /** Lecture de la source choisie par Gemini, puis brouillon à relire. */
   const format = async () => {
     setBusy("format");
     setError("");
@@ -286,7 +286,7 @@ export default function AjoutRecette() {
   );
 }
 
-/** Texte lu (photo, page) ou entendu (voix) par Mistral, repliable : pour vérifier qu'il n'a rien oublié. */
+/** Texte lu (photo, page) ou entendu (voix) par Gemini, repliable : pour vérifier qu'il n'a rien oublié. */
 function SourceText({ mode, text }: { mode: Mode; text: string }) {
   const c = useColors();
   const [open, setOpen] = useState(false);

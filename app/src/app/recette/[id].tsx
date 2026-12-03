@@ -40,7 +40,7 @@ function Row_({ pressable, onPress, children, ...rest }: React.ComponentProps<ty
   return <View style={style as never} {...(view as object)}>{children}</View>;
 }
 
-/** Brouillon affiché dans l'éditeur : version proposée par Mistral après un avis, ou modification par le foyer. */
+/** Brouillon affiché dans l'éditeur : version proposée par Gemini après un avis, ou modification par le foyer. */
 interface Revision {
   kind: "mistral" | "edit";
   recipe: DraftRecipe;
@@ -55,8 +55,8 @@ const cookedKey = (recipeId: string) => `recette-faite:${recipeId}`;
 /**
  * Fiche recette MenuBily (ouverte en fondu) : photo, durées, puces (protéine, personnes), onglets Ingrédients (« à
  * acheter », « Ajouter à ma liste ») et Préparation (pas à pas, un minuteur par étape, écran gardé allumé). Une seule
- * barre de notation, en haut : la note seule ne sollicite pas Mistral et pondère les propositions. La recette faite
- * (« C'est prêt »), et ce jour-là seulement : une remarque sur le contenu (goût, quantités) part à Mistral, qui propose
+ * barre de notation, en haut : la note seule ne sollicite pas Gemini et pondère les propositions. La recette faite
+ * (« C'est prêt »), et ce jour-là seulement : une remarque sur le contenu (goût, quantités) part à Gemini, qui propose
  * une version améliorée si la recette est améliorable (l'utilisateur la corrige et la garde, ou garde la recette actuelle). Photo du plat : icône blanche discrète en haut de la photo (appareil photo ou
  * galerie). Partage, favoris et suppression dans la bande verte ; « Modifier la recette » (toutes les recettes ; une recette
  * commune corrigée devient la version du foyer, qui la remplace) ; « Supprimer » en bas de la fiche aussi pour les
@@ -292,8 +292,8 @@ export default function FicheRecette() {
     setCookedOn(today);
     AsyncStorage.setItem(cookedKey(recipe.id), today).catch(() => undefined);
   };
-  // Remarque sur le contenu (goût, quantités…) : enregistrée avec la note du haut de la fiche, puis envoyée à Mistral, qui
-  // propose une version améliorée si la recette est améliorable. Une note sans remarque ne sollicite pas Mistral.
+  // Remarque sur le contenu (goût, quantités…) : enregistrée avec la note du haut de la fiche, puis envoyée à Gemini, qui
+  // propose une version améliorée si la recette est améliorable. Une note sans remarque ne sollicite pas Gemini.
   const saveRating = () => act("rate", async () => {
     const stars = previous?.stars;
     if (!stars || !comment.trim()) return;
@@ -606,7 +606,7 @@ export default function FicheRecette() {
 
       {cookedToday && (
         <View style={[styles.section, { gap: 9 }]}>
-          {/* Une seule barre de notation : celle du haut de la fiche. Ici, la remarque sur le contenu, pour Mistral. */}
+          {/* Une seule barre de notation : celle du haut de la fiche. Ici, la remarque sur le contenu, pour Gemini. */}
           <H2>Une remarque sur le plat d'aujourd'hui ?</H2>
           <Muted>{previous?.stars ? "Goût, quantités, cuisson… Réflexion approfondie : la recette est relue avec votre remarque, et une version améliorée vous est proposée si besoin."
             : "Notez d'abord le plat avec les étoiles en haut de la fiche."}</Muted>

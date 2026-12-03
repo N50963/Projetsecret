@@ -1,6 +1,6 @@
 /**
  * Validation d'une recette avant enregistrement : obligatoire pour une recette importée (texte, URL, photo)
- * ou générée par Mistral, dont la réponse n'est jamais considérée comme correcte d'office.
+ * ou générée par Gemini, dont la réponse n'est jamais considérée comme correcte d'office.
  * La base applique ses propres contraintes en plus (référentiel d'ingrédients, allergènes recalculés).
  */
 

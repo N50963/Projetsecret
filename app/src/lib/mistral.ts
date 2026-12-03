@@ -1,4 +1,4 @@
-/** Appels à la fonction serveur « mistral » (la clé Mistral ne quitte jamais Supabase). */
+/** Appels à la fonction serveur « mistral » (la clé Gemini ne quitte jamais Supabase). */
 
 import { FunctionsHttpError } from "@supabase/supabase-js";
 
@@ -32,7 +32,7 @@ export interface Draft {
 
 /**
  * Appel de la fonction serveur. `signal` permet d'abandonner une demande devenue inutile : sur Android, l'application
- * n'ouvre que 5 connexions à la fois vers Supabase, et une demande à Mistral (20 à 60 s) en occupe une.
+ * n'ouvre que 5 connexions à la fois vers Supabase, et une demande à Gemini (20 à 60 s) en occupe une.
  */
 async function call<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const { data, error } = await supabase.functions.invoke("mistral", { body, signal });
@@ -74,7 +74,7 @@ export interface GenerateRequest {
 export const generateRecipes = (householdId: string, req: GenerateRequest, signal?: AbortSignal) =>
   call<{ recipes: Draft[] }>({ action: "generate_recipes", household_id: householdId, ...req }, signal);
 
-/** Version améliorée d'après l'avis du foyer, ou `improvable: false` si Mistral ne voit rien à changer. */
+/** Version améliorée d'après l'avis du foyer, ou `improvable: false` si Gemini ne voit rien à changer. */
 export type Adaptation = { improvable: false } | (Draft & { improvable: true; change_note: string });
 
 export const adaptRecipeDraft = async (householdId: string, recipe: unknown, feedback: string): Promise<Adaptation> => {
@@ -97,7 +97,7 @@ export function draftToInput(d: DraftRecipe, source: RecipeSource): RecipeInput 
   };
 }
 
-/** Ce que Mistral comprend de produits de tickets Lidl (nom lisible, rôle, ingrédients du référentiel). */
+/** Ce que Gemini comprend de produits de tickets Lidl (nom lisible, rôle, ingrédients du référentiel). */
 export interface ProductSuggestion {
   id: string;
   name: string;

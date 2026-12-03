@@ -149,7 +149,7 @@ export function weatherTone(day: DayWeather): WeatherTone {
   return "mild";
 }
 
-/** Consigne pour les idées de Mistral (début du brief, limité à 600 caractères côté serveur). */
+/** Consigne pour les idées de Gemini (début du brief, limité à 600 caractères côté serveur). */
 export function weatherBrief(day: DayWeather | undefined): string {
   if (!day) return "";
   const at = `Météo prévue : ${degrees(day.tMax)} au plus, ${weatherText(day.code).label}`;
