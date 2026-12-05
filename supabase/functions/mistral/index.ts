@@ -86,16 +86,21 @@ const admin = () => createClient(SUPABASE_URL, envKey("SUPABASE_SECRET_KEYS", "S
 // --- Gemini (API Gemini de Google, offre gratuite) ---------------------------------------------------------------
 
 let workingModel: string | null = null;
+/** Modèle sans réponse ou hors quota : évité pendant une heure (le suivant de la liste répond d'abord). */
+const skipUntil = new Map<string, number>();
+const SKIP_MS = 3600 * 1000;
+/** Temps laissé à un modèle avant de passer au suivant. */
+const MODEL_TIMEOUT_MS = 45_000;
 
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 
 /** Appel generateContent d'un modèle Gemini. */
-async function geminiFetch(model: string, body: unknown): Promise<Response> {
+async function geminiFetch(model: string, body: unknown, timeoutMs = AI_TIMEOUT_MS): Promise<Response> {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new HttpError(503, "La réflexion approfondie n'est pas configurée sur le serveur (clé Gemini absente dans les secrets des fonctions).");
   try {
     return await fetch(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST", signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      method: "POST", signal: AbortSignal.timeout(timeoutMs),
       headers: { "x-goog-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
   } catch (e) {
@@ -115,10 +120,31 @@ const replyText = (body: any) => ((body.candidates?.[0]?.content?.parts ?? []) a
  * premier qui accepte. `failure` : message quand aucun ne répond (quota gratuit atteint partout).
  */
 async function generate(list: string[], body: unknown, failure: string, sticky = false): Promise<{ body: any; model: string }> {
-  const order = sticky && workingModel && list.includes(workingModel) ? [workingModel, ...list.filter((m) => m !== workingModel)] : list;
+  const now = Date.now();
+  // Modèles qui ont fait défaut depuis moins d'une heure : essayés en dernier.
+  const ready = list.filter((m) => !((skipUntil.get(m) ?? 0) > now));
+  const base = [...ready, ...list.filter((m) => !ready.includes(m))];
+  const order = sticky && workingModel && base.includes(workingModel) && ready.includes(workingModel)
+    ? [workingModel, ...base.filter((m) => m !== workingModel)] : base;
+  const started = Date.now();
+  let timedOut = false;
   for (const model of order) {
-    const r = await geminiFetch(model, body);
+    // Chaque modèle a 45 s au plus (le suivant est essayé s'il ne répond pas), dans la limite de 100 s en tout.
+    const left = AI_TIMEOUT_MS - (Date.now() - started);
+    if (left < 10_000) break;
+    let r: Response;
+    try {
+      r = await geminiFetch(model, body, Math.min(MODEL_TIMEOUT_MS, left));
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 504) {
+        skipUntil.set(model, Date.now() + SKIP_MS);
+        timedOut = true;
+        continue;
+      }
+      throw e;
+    }
     if (unavailable(r)) {
+      skipUntil.set(model, Date.now() + SKIP_MS);
       await r.body?.cancel();
       continue;
     }
@@ -126,6 +152,7 @@ async function generate(list: string[], body: unknown, failure: string, sticky =
     if (sticky) workingModel = model;
     return { body: await r.json(), model };
   }
+  if (timedOut) throw new HttpError(504, "La réflexion approfondie prend trop de temps : réessayez.");
   throw new HttpError(429, failure);
 }
 
