@@ -259,8 +259,8 @@ L'API Mistral devenant payante, la fonction serveur (toujours nommée `mistral`,
 appelle l'API Gemini de Google (`generativelanguage.googleapis.com`). La clé vient de Google AI Studio et se range
 uniquement dans le secret `GEMINI_API_KEY` des fonctions Supabase (jamais dans le dépôt).
 
-- Texte (recettes collées, idées, adaptation après un avis) : `gemini-flash-latest`, puis `gemini-flash-lite-latest`
-  quand le quota gratuit du premier est atteint (secret facultatif `GEMINI_TEXT_MODELS` pour changer la liste). Réponse
+- Texte (recettes collées, idées, adaptation après un avis) : `gemini-flash-lite-latest`, puis `gemini-flash-latest`
+  quand le premier ne répond pas en 45 s ou n’a plus de quota (secret facultatif `GEMINI_TEXT_MODELS` pour changer la liste). Réponse
   demandée en JSON ; les recettes renvoyées sont des brouillons, vérifiés (`validateRecipe`) avant enregistrement.
 - Photos de recettes et recette lue à voix haute : les mêmes modèles lisent l'image et le son directement
   (`GEMINI_VISION_MODELS`, `GEMINI_AUDIO_MODELS`).

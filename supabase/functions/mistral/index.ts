@@ -31,10 +31,10 @@ import jpeg from "npm:jpeg-js@0.4.4";
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
 const models = (name: string, fallback: string) => (Deno.env.get(name) ?? fallback).split(",").map((m) => m.trim()).filter(Boolean);
 /** Modèles de texte, essayés dans l'ordre (le suivant quand le quota gratuit du premier est atteint). */
-const TEXT_MODELS = models("GEMINI_TEXT_MODELS", "gemini-flash-latest,gemini-flash-lite-latest");
+const TEXT_MODELS = models("GEMINI_TEXT_MODELS", "gemini-flash-lite-latest,gemini-flash-latest");
 /** Lecture des photos et transcription de la voix : les mêmes modèles (Gemini lit les images et le son). */
-const VISION_MODELS = models("GEMINI_VISION_MODELS", "gemini-flash-latest,gemini-flash-lite-latest");
-const AUDIO_MODELS = models("GEMINI_AUDIO_MODELS", "gemini-flash-latest,gemini-flash-lite-latest");
+const VISION_MODELS = models("GEMINI_VISION_MODELS", "gemini-flash-lite-latest,gemini-flash-latest");
+const AUDIO_MODELS = models("GEMINI_AUDIO_MODELS", "gemini-flash-lite-latest,gemini-flash-latest");
 /** Création d'images (peut ne pas être comprise dans l'offre gratuite : la création se met alors en pause). */
 const IMAGE_MODEL = Deno.env.get("GEMINI_IMAGE_MODEL") ?? "gemini-2.5-flash-image";
 /** Page de recette : temps et taille de lecture bornés. */
